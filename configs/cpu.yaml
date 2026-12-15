@@ -1,0 +1,3 @@
+extends: smoke.yaml
+max_batches: 5
+recompute: true

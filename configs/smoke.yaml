@@ -1,0 +1,24 @@
+extends: base.yaml
+device: cpu
+fixture: true
+smoke: true
+counts: [6,1,1]
+size: 64
+model: {width: 4, texture: 8}
+disc: 4
+threads: 2
+workers: 0
+recompute: false
+max_batches: 3
+validation_batches: 2
+epochs_override: 1
+batch_override: 1
+save_every: 1
+log_every: 1
+sample_every: 1
+levels: [0.5]
+bootstrap: 20
+benchmark_steps: 3
+warmup_steps: 1
+phases:
+  single: {content_epochs: 0}

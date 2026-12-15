@@ -1,0 +1,11 @@
+extends: a4000.yaml
+phases:
+  control_base: {epochs: 20, batch: 1, mixed: true, parent: robust}
+  conditioned_base: {epochs: 20, batch: 1, mixed: true, condition: true, parent: robust}
+  control: {epochs: 10, batch: 1, mixed: true, parent: control_base}
+  conditioned: {epochs: 10, batch: 1, mixed: true, condition: true, parent: conditioned_base}
+  control_lm: {epochs: 10, batch: 1, mixed: true, landmark: true, parent: control_base}
+  conditioned_lm: {epochs: 10, batch: 1, mixed: true, condition: true, landmark: true, parent: conditioned_base}
+matrix: {M1: baseline, M2: control, M3: conditioned, M4: control_lm, M5: conditioned_lm}
+workflow: [control_base, conditioned_base, control, conditioned, control_lm, conditioned_lm]
+evaluate: [baseline, control, conditioned, control_lm, conditioned_lm]

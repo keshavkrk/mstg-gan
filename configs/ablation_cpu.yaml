@@ -1,0 +1,15 @@
+extends: ablation.yaml
+device: cpu
+smoke: true
+fixture: true
+size: 64
+counts: [6,1,1]
+workers: 0
+model: {width: 4, texture: 8}
+disc: 4
+epochs_override: 1
+batch_override: 1
+max_batches: 2
+validation_batches: 1
+levels: [0.5]
+bootstrap: 20

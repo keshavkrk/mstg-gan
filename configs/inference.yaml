@@ -1,0 +1,3 @@
+extends: a4000.yaml
+device: cpu
+threads: 4

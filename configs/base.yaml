@@ -1,0 +1,51 @@
+device: cuda
+smoke: false
+weights: weights
+seed: 42
+fixture: false
+size: 256
+counts: [720, 80, 127]
+official: null
+workers: 2
+threads: 4
+model: {width: 32, texture: 64, mode: local_stats, dilations: [1, 2, 4, 8, 4, 2]}
+disc: 64
+amp: false
+recompute: true
+accumulate: 2
+cache: 16
+layers: [3, 8, 17, 26]
+pose_weights: [0.25, 0.25, 0.25, 0.25]
+temperature: 0.05
+confidence: 0.2
+epsilon: 0.01
+loss: {content: 1.0, identity: 0.5, pose: 0.1, adv: 0.001}
+lm: 0.1
+deg: 1.0
+mix: [0.25, 0.4, 0.35]
+levels: [0.25, 0.5, 1.0]
+betas: [0.9, 0.999]
+lr: 0.0001
+decay: 1.0
+save_every: 250
+log_every: 20
+sample_every: 250
+max_batches: null
+validation_batches: null
+matrix: {M1: baseline, M2: robust, M3: proposed, M4: landmark_only, M5: landmark}
+phases:
+  single: {epochs: 30, batch: 2, cap: 1, content_epochs: 1}
+  two: {epochs: 5, batch: 1, cap: 2, parent: single}
+  baseline: {epochs: 50, batch: 1, parent: two}
+  estimator: {epochs: 20, batch: 32, mixed: true}
+  robust: {epochs: 30, batch: 1, mixed: true, parent: baseline}
+  warm: {epochs: 5, batch: 1, mixed: true, condition: true, parent: robust, warm: true}
+  proposed: {epochs: 30, batch: 1, mixed: true, condition: true, parent: warm}
+  landmark: {epochs: 10, batch: 1, mixed: true, condition: true, landmark: true, parent: proposed}
+  landmark_only: {epochs: 10, batch: 1, mixed: true, landmark: true, parent: robust}
+  joint: {epochs: 5, batch: 1, mixed: true, condition: true, landmark: true, joint: true, parent: landmark}
+workflow: [single, two, baseline, estimator, robust, warm, proposed, landmark]
+evaluate: [baseline, robust, proposed, landmark]
+benchmark_steps: 100
+warmup_steps: 5
+bootstrap: 1000

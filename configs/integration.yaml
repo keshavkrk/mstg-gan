@@ -1,0 +1,5 @@
+extends: smoke.yaml
+smoke: false
+threads: 4
+cache: 8
+mix: [0.25, 0.4, 0.35]
