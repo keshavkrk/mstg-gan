@@ -1,5 +1,7 @@
 # Implementation status
 
+**Integration 2.** Added explicit profiles and approved portable crop verification in `configs/available472.yaml`, `mstg/{__main__,profiles,data,crops}.py` and `tests/test_profiles.py`. Hardened production checkpoint compatibility and split evaluation from training in `mstg/{inference,evaluation,training,runtime}.py`. Benchmarks retain separate measured-attempt reports. The profile, crop, pipeline and FSTMM integration suite passed 13 tests on CPU. No new data approved. Next verify bounded execution, resume and workload accounting.
+
 **Integration 1.** Retained Eq. 5 and existing dilation settings. Added per-layer tracing in `mstg/losses.py`, common-set attribution in `mstg/attribution.py` and `scripts/pose_attribution.py`, joint landmark coverage and numerical/isolation checks in `tests/test_attribution.py`. The focused CPU suite passed 16 tests. Production attribution is in progress. Next implement approved dataset portability and pilot limits.
 
 ## FSTMM milestone

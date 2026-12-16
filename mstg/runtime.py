@@ -69,6 +69,9 @@ def environment(device):
         "vision": str(torchvision.__version__),
         "cuda": torch.version.cuda,
         "driver": driver,
+        "total_vram_mb": round(torch.cuda.get_device_properties(0).total_memory / 2**20)
+        if device == "cuda"
+        else None,
         "device": torch.cuda.get_device_name() if device == "cuda" else "cpu",
         "revision": rev,
         "source": code.hexdigest(),

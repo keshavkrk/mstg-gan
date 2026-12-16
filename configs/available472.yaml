@@ -1,0 +1,3 @@
+# Provisional independent split. Requires dataset provenance and explicit approval.
+extends: a4000.yaml
+counts: [378, 47, 47]

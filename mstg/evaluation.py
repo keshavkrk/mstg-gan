@@ -79,6 +79,7 @@ class Metrics:
             lpips=self.metric(y, t).item(),
             arc_deg=torch.rad2deg(cosine.acos()).item(),
             coverage=matched.float().mean().item(),
+            joint_coverage=matched.float().mean().item(),
             generated_coverage=valid[0].float().mean().item(),
             target_coverage=valid[1].float().mean().item(),
             lmd=distances[matched].mean().item() if matched.any() else float("nan"),
@@ -99,6 +100,7 @@ def summarize(rows, path, cfg):
             "arc_deg",
             "lmd",
             "coverage",
+            "joint_coverage",
             "generated_coverage",
             "target_coverage",
         )
@@ -181,7 +183,12 @@ def evaluate(cfg, manifest, out, paths, hashes):
     }
     for path in paths:
         net = Predictor(path, device)
-        if net.manifest != report["manifest"] or net.cfg["smoke"] != cfg["smoke"]:
+        if (
+            net.manifest != report["manifest"]
+            or net.weights != hashes
+            or any(net.cfg[k] != cfg[k] for k in ("model", "size", "smoke", "counts", "seed"))
+            or net.cfg.get("fgdb", "equation5") != cfg.get("fgdb", "equation5")
+        ):
             raise ValueError("Incompatible evaluation manifest or feature profile")
         print("Evaluating", net.phase, flush=True)
         if device == "cuda":

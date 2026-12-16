@@ -10,6 +10,7 @@ from .crops import detect, square
 from .data import ANGLES
 from .loading import picture, tensor
 from .models import MSTG
+from .profiles import contract
 from .runtime import read
 
 
@@ -33,6 +34,11 @@ class Predictor:
         checkpoint = read(path)
         self.cfg = cfg = checkpoint["config"]
         self.phase = checkpoint["phase"]
+        self.weights = checkpoint.get("weights")
+        if checkpoint.get("kind", "production") != "production" or checkpoint.get(
+            "contract", contract(cfg, self.phase)
+        ) != contract(cfg, self.phase):
+            raise ValueError("Expected compatible production checkpoint")
         self.manifest = checkpoint["manifest"]
         if self.phase == "estimator":
             raise ValueError("Select a generator checkpoint")

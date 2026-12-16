@@ -77,7 +77,7 @@ def prepare(root: Path, out: Path, cfg: dict, approve=False, preview=False):
     if out.resolve().is_relative_to(root.resolve()):
         raise ValueError("Keep output outside raw data")
     rows = inspect(root, out, cfg["fixture"])
-    if len(rows) // 6 < sum(cfg["counts"]):
+    if len(rows) // 6 != cfg.get("source_subjects", sum(cfg["counts"])):
         raise ValueError(
             f"Found {len(rows) // 6} subjects but the requested split needs {sum(cfg['counts'])}. Verify the paired root and provenance before cropping."
         )
@@ -141,6 +141,14 @@ def prepare(root: Path, out: Path, cfg: dict, approve=False, preview=False):
     if failed:
         save_csv(out / "excluded.csv", failed)
     kept = [r for r in rows if r["subject_id"] not in rejected]
+    remaining = {"source": len(rows) // 6, "excluded": len(rejected), "remaining": len(kept) // 6}
+    (out / "remaining.json").write_text(json.dumps(remaining))
+    if remaining["remaining"] != sum(cfg["counts"]):
+        raise ValueError(
+            "Exclusions changed counts. Review remaining.json and approve a revised split."
+        )
+    if not cfg["fixture"] and any(r["action"] == "pending" for r in kept):
+        raise ValueError("Resolve pending reviews before approval")
     result = assign(
         kept, cfg["counts"], cfg["seed"], Path(cfg["official"]) if cfg.get("official") else None
     )

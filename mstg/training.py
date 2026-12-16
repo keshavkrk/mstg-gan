@@ -12,6 +12,7 @@ import yaml
 from .data import digest
 from .engine import Engine, move
 from .loading import KINDS, Pairs, loader
+from .profiles import contract
 from .runtime import Log, environment, memory, read, restore, rng, save, seed, sync
 
 
@@ -95,8 +96,10 @@ def _best_is_current(state, best, snapshot=None):
     if snapshot is None:
         snapshot = read(best)
     keys = ("phase", "manifest", "weights", "config", "parents", "best", "best_metrics")
-    return all(snapshot[k] == state[k] for k in keys) and snapshot["step"] == state.get(
-        "best_step", snapshot["step"]
+    return (
+        snapshot.get("kind", "production") == "production"
+        and all(snapshot[k] == state[k] for k in keys)
+        and snapshot["step"] == state.get("best_step", snapshot["step"])
     )
 
 
@@ -105,9 +108,16 @@ def _parent(path, signature, expected, explicit=False):
     if parent["manifest"] != signature["manifest"] or parent["weights"] != signature["weights"]:
         raise ValueError("Parent uses different manifest or feature weights")
     previous = parent["config"]
+    phase = parent.get("phase", expected)
+    if parent.get("kind", "production") != "production" or parent.get(
+        "contract", contract(previous, phase)
+    ) != contract(previous, phase):
+        raise ValueError("Invalid production checkpoint contract")
     if (
         previous["smoke"] != signature["config"]["smoke"]
         or previous["model"] != signature["config"]["model"]
+        or any(previous[k] != signature["config"][k] for k in ("size", "fixture", "counts", "seed"))
+        or previous.get("fgdb", "equation5") != signature["config"].get("fgdb", "equation5")
     ):
         raise ValueError("Parent feature profile or architecture differs")
     if not explicit:
@@ -123,7 +133,15 @@ def _parent(path, signature, expected, explicit=False):
 
 def train(cfg, phase, manifest, out, hashes, init=None, stop_after=None):
     """Run one phase. Re-running resumes or skips only matching completed checkpoints."""
-    if cfg.get("benchmark_only"):
+    if cfg.get("benchmark_only") or (
+        sum(cfg["counts"]) <= 8
+        and not (
+            cfg["fixture"]
+            and cfg["device"] == "cpu"
+            and cfg["max_batches"]
+            and (cfg["smoke"] or cfg.get("epochs_override") == 1)
+        )
+    ):
         raise ValueError("Qualification data is restricted to benchmarks")
     seed(cfg)
     folder = directory(out, phase)
@@ -146,6 +164,10 @@ def train(cfg, phase, manifest, out, hashes, init=None, stop_after=None):
     env = environment(cfg["device"])
     if latest.exists():
         state = read(latest)
+        if state.get("kind", "production") != "production" or state.get(
+            "contract", contract(cfg, phase)
+        ) != contract(cfg, phase):
+            raise ValueError("Incompatible configuration or checkpoint type")
         if any(state[k] != v for k, v in signature.items()):
             raise ValueError(
                 f"{phase}: configuration, weights, parents or data changed. Choose a fresh run."
@@ -183,6 +205,8 @@ def train(cfg, phase, manifest, out, hashes, init=None, stop_after=None):
 
     def persist(improved=False):
         payload = dict(
+            kind="production",
+            contract=contract(cfg, phase),
             **signature,
             **engine.pack(),
             epoch=epoch,
@@ -271,6 +295,7 @@ def benchmark(cfg, manifest, out, steps=None):
         raise ValueError("Positive benchmark length required")
     stages = [0] * 5
     skipped = {"G": 0, "D": 0}
+    warmup_skipped = skipped.copy()
     # Put one five-stage batch in the measured window even for a short smoke.
     # Swap it with the first measured batch, preserving the sampled distribution.
     order = data.batch_sampler
@@ -286,6 +311,9 @@ def benchmark(cfg, manifest, out, steps=None):
         window = list(itertools.islice(it, cfg["accumulate"]))
         info = engine.train_window(window, 0)
         sync(device)
+        if j < 0:
+            for name in warmup_skipped:
+                warmup_skipped[name] += int(info.get(f"amp_skipped_{name}", 0))
         if j >= 0:
             for name in skipped:
                 skipped[name] += int(info.get(f"amp_skipped_{name}", 0))
@@ -298,6 +326,10 @@ def benchmark(cfg, manifest, out, steps=None):
         environment=environment(device),
         config=cfg,
         steps=steps,
+        measured_attempts=steps,
+        warmup_attempts=cfg["warmup_steps"],
+        warmup_skipped=warmup_skipped,
+        successful_updates={k: steps - v for k, v in skipped.items()},
         stage_counts=stages,
         skipped_updates=skipped,
         manifest=digest(manifest),
@@ -306,6 +338,8 @@ def benchmark(cfg, manifest, out, steps=None):
         **memory(device),
     )
     print(json.dumps({k: v for k, v in result.items() if k != "config"}))
-    (out / "benchmark.json").write_text(json.dumps(result, indent=2))
-    if any(skipped.values()):
+    out.mkdir(exist_ok=True, parents=True)
+    for name in ("benchmark.json", f"benchmark-{steps}.json"):
+        (out / name).write_text(json.dumps(result, indent=2))
+    if any(skipped.values()) or any(warmup_skipped.values()):
         raise RuntimeError("AMP skipped measured updates. Do not qualify this precision profile.")

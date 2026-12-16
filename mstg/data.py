@@ -166,6 +166,15 @@ def inspect(root: Path, out: Path, fixture=False):
         (out / "inventory_error.txt").write_text(str(exc), encoding="utf8")
         raise
     save_csv(out / "inventory.csv", rows)
+    (out / "inventory_summary.json").write_text(
+        json.dumps(
+            {
+                "subjects": len(rows) // 6,
+                "images": len(rows),
+                "inventory_sha256": digest(out / "inventory.csv"),
+            }
+        )
+    )
     print(
         json.dumps(
             {

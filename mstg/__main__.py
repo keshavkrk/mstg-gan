@@ -15,6 +15,7 @@ from .evaluation import Metrics, evaluate
 from .features import Features
 from .inference import Predictor
 from .models import FGDB
+from .profiles import PROFILES, authorize, select, summary, verify_portable
 from .resources import install, verify
 from .runtime import environment, seed
 from .training import benchmark, directory, train
@@ -60,7 +61,7 @@ def check(cfg, full=False, env_only=False):
     return hashes
 
 
-def main():
+def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
@@ -74,12 +75,14 @@ def main():
             "run",
             "phase",
             "benchmark",
+            "pilot",
+            "verify-data",
             "evaluate",
             "infer",
             "demo",
         ],
     )
-    for flag in ("root", "out", "config", "checkpoint", "baseline", "image", "init-from"):
+    for flag in ("root", "data", "out", "config", "checkpoint", "baseline", "image", "init-from"):
         parser.add_argument("--" + flag, type=Path)
     parser.add_argument("--angle", type=int, default=75)
     parser.add_argument("--box", type=int, nargs=3, metavar=("LEFT", "TOP", "SIDE"))
@@ -87,17 +90,68 @@ def main():
     parser.add_argument("--steps", type=int)
     for flag in ("approve-crops", "preview", "prepared", "resume", "repeat"):
         parser.add_argument("--" + flag, action="store_true")
+    parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--texture", choices=["local_stats", "qco_v1"])
+    parser.add_argument("--fgdb", choices=["equation5"])
+    parser.add_argument("--approved-manifest")
+    parser.add_argument("--authorize-training", action="store_true")
+    parser.add_argument("--require-a4000", action="store_true")
+    parser.add_argument("--pilot-phase", choices=["single", "two", "baseline"])
+    parser.add_argument("--scratch", action="store_true")
+    parser.add_argument("--extend", action="store_true")
+    for flag in ("windows", "diagnostic-every", "validation-subjects", "pilot-seed"):
+        parser.add_argument("--" + flag, type=int)
+    return parser
+
+
+def main():
+    parser = arguments()
     args = parser.parse_args()
     cmd = args.action
     config = args.config or Path("configs/a4000.yaml")
-    cfg = load(config)
+    cfg = select(load(config), args.profile, args.texture, args.fgdb)
+    authorize(cfg, cmd, args.approved_manifest, args.authorize_training)
+    if args.require_a4000 and (
+        cfg["device"] != "cuda"
+        or not torch.cuda.is_available()
+        or "RTX A4000" not in torch.cuda.get_device_name()
+    ):
+        parser.error("Expected CUDA on an RTX A4000")
+    if cmd == "pilot":
+        if not all(
+            [args.profile, args.texture, args.fgdb, args.pilot_phase, args.approved_manifest]
+        ):
+            parser.error(
+                "Pilot requires --profile --texture --fgdb --pilot-phase --approved-manifest"
+            )
+        if sum(map(bool, (args.scratch, args.init_from, args.resume))) != 1 or (
+            args.extend and not args.resume
+        ):
+            parser.error("Select --scratch, --init-from or --resume. Extension requires resume.")
+    elif (
+        args.scratch
+        or args.extend
+        or any(
+            x is not None
+            for x in (
+                args.windows,
+                args.diagnostic_every,
+                args.validation_subjects,
+                args.pilot_seed,
+                args.pilot_phase,
+            )
+        )
+    ):
+        parser.error("Pilot options apply only to pilot")
+    if (args.approve_crops or args.preview) and cmd != "prepare":
+        parser.error("Crop approval and preview apply only to prepare")
     if cfg.get("benchmark_only") and cmd in ("run", "phase", "evaluate"):
         parser.error("Qualification data permits hardware checks and benchmarks only")
     if args.steps is not None and cmd != "benchmark":
         parser.error("--steps applies only to benchmark. It cannot limit a training run.")
-    if args.resume and cmd not in ("phase", "run"):
+    if args.resume and cmd not in ("phase", "run", "pilot"):
         parser.error("--resume is for phase or run")
-    if (args.init_from or args.repeat) and cmd != "phase":
+    if (args.init_from and cmd not in ("pilot", "phase")) or (args.repeat and cmd != "phase"):
         parser.error("--init-from and --repeat apply only to phase")
     seed(cfg)
     out = args.out or Path("outputs") / (
@@ -108,6 +162,8 @@ def main():
         return install(Path(cfg["weights"]))
     if cmd in ("env", "check"):
         print(check(cfg, cmd == "check", cmd == "env"))
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"{cmd}.json").write_text(json.dumps(environment(device), indent=2))
         print("DCN forward and backward OK")
         return
     if cmd in ("infer", "demo"):
@@ -136,9 +192,11 @@ def main():
         )
         print(folder, len(stages), "steps", d)
         return
-    if args.root is None:
-        parser.error("--root must point to the paired subject directory")
-    if out.resolve().is_relative_to(args.root.resolve()):
+    if (args.root is None) == (args.data is None) or (
+        args.data and cmd in ("inspect", "review", "prepare")
+    ):
+        parser.error("Use --root for raw data or --data for a prepared directory")
+    if out.resolve().is_relative_to((args.root or args.data).resolve()):
         parser.error("Output must be outside raw data")
     if cmd == "inspect":
         return inspect(args.root, out / "data", cfg["fixture"])
@@ -156,16 +214,42 @@ def main():
         and not any((directory(out, p) / "latest.pt").is_file() for p in cfg["workflow"])
     ):
         parser.error("No saved phase in this workflow. Check --out and --config.")
-    if cmd != "prepare":
-        hashes = check(cfg, cmd == "run")
-    manifest = prepare(args.root, out / "data", cfg, args.approve_crops, args.preview)
+    manifest = (
+        verify_portable(args.data, cfg, args.approved_manifest)
+        if args.data
+        else prepare(args.root, out / "data", cfg, args.approve_crops, args.preview)
+    )
     if manifest is None:
         if cmd != "prepare":
             raise ValueError("Review proposed crops then prepare --approve-crops")
         return
     print("Verified", manifest, flush=True)
-    if cmd == "prepare":
+    if not args.data:
+        sha = summary(manifest, cfg)
+        if args.approved_manifest and sha != args.approved_manifest.lower():
+            raise ValueError("Manifest differs from approved SHA-256")
+    if cmd in ("prepare", "verify-data"):
         return
+    hashes = check(cfg, cmd == "run")
+    if cmd == "pilot":
+        from .pilot import pilot
+
+        opts = {
+            k: getattr(args, k)
+            for k in ("windows", "diagnostic_every", "validation_subjects", "pilot_seed")
+            if getattr(args, k) is not None
+        }
+        return pilot(
+            cfg,
+            args.pilot_phase,
+            manifest,
+            out,
+            hashes,
+            init=args.init_from,
+            resume=args.resume,
+            extend=args.extend,
+            **opts,
+        )
     if cmd == "benchmark":
         return benchmark(cfg, manifest, out, args.steps)
     if cmd == "phase":
@@ -185,6 +269,7 @@ def main():
     if cmd == "run":
         for phase in cfg["workflow"]:
             train(cfg, phase, manifest, out, hashes)
+        return
     paths = (
         [args.checkpoint]
         if args.checkpoint
