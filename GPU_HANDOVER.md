@@ -48,6 +48,20 @@ Follow the review procedure below for all eight groups. Only then run
 
 Keep `outputs/qualification/benchmark.json`. This smoke check cannot establish production throughput. Stop here until the lead supplies the authorized full root and split. The laptop inventory of 472 subjects is 455 short of the default requirement. Do not merge noisepic or replicate subjects.
 
+### Mandatory recursive-gradient check for qco_v1
+
+Use the current checkout and FP32. For the QCO pilot, set `$cfg = "configs/qco_qualification.yaml"` before the eight-group preparation, review, approval and three-window benchmark above. Its benchmark file is `outputs/qco_qualification/benchmark.json`. Keep that file. The following checks use the same approved fixture, both full-width models and frozen feature weights. They perform no optimizer updates. Stop on any error.
+
+~~~powershell
+$grad = "outputs/recursive-$(Get-Date -Format yyyyMMdd-HHmmss)"
+& $py -m scripts.recursive_gradients --device cuda --root $sample --data outputs/qco_qualification/data --out $grad
+if ($LASTEXITCODE -ne 0) { throw "Gradient probe failed" }
+& $py -m scripts.gradient_report $grad
+if ($LASTEXITCODE -ne 0) { throw "Hold qualification and review gradient flags" }
+~~~
+
+Return the six aggregate JSON files and `summary.md` in `$grad`, plus the QCO benchmark JSON. Include the summary in the final hardware report. Send only redacted errors on failure. No faces or manifests. Check that metadata identifies the RTX A4000. Review all stages, coverage, nonfinite counts, saturation and parameter groups against the [CPU assessment](docs/recursive_qualification.md). Stop after this bounded pilot. Missing or ineffective gradients across a substantial part of the shared generator block training even if the program exits successfully. A later full-data benchmark requires its own approved QCO configuration and output directory.
+
 ## 3. Prepare and review the full dataset
 
 ~~~powershell

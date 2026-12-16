@@ -2,6 +2,8 @@
 
 ## FSTMM milestone
 
+The [recursive-gradient assessment](docs/recursive_qualification.md) reproduced the tiny long-range image gradients. All 189 QCO core tensors received finite nonzero gradients on the paired CPU fixture. The second loss dominated the shared parameter gradient. The [bounded GPU pilot](GPU_HANDOVER.md#mandatory-recursive-gradient-check-for-qco_v1) now requires a gradient report. Full training remains on hold. The complete CPU suite passed 61 tests.
+
 **Opt-in qco_v1 passed CPU qualification.** The [implementation report](docs/fstmm_implementation.md) records source conflicts, numerical checks and production-size measurements. The full suite passed 56 tests. Both modes completed five conditioned 256² stages with checkpointed backward on CPU. Final-only gradients were finite but extremely small. The default remains local_stats. Existing archives predate this milestone.
 
 Use the current checkout and [QCO qualification profile](configs/qco_qualification.yaml). After CUDA setup, run `python -m scripts.probe_fstmm --device cuda --recursive` from the activated environment. RTX A4000 memory, AMP and quality remain unverified. Hold full training.

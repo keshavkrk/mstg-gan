@@ -122,6 +122,8 @@ These single executions overlapped regression testing. They establish execution 
 
 ## Qualification and decision
 
+The [recursive-gradient assessment](recursive_qualification.md) adds a mandatory step to the bounded QCO pilot. After the FP32 fixture benchmark below, run the [paired and synthetic GPU gradient checks](../GPU_HANDOVER.md#mandatory-recursive-gradient-check-for-qco_v1) on the same reviewed data. Include the resulting tables and coverage decision in the final GPU report.
+
 **GO for opt-in integration and GPU qualification. Hold default replacement and full training.** The two statistical pathways are supported by the citation. The precise FSTMM transfer is indeterminate. Seek Zeng's operator, sampling settings, branch inclusion, widths, normalization and bin conventions. Until then describe this as a Zhu-based adaptation. Any subsequent quality comparison should hold the subject split, inputs, supervision and training budget fixed across variants. Changed pooling, parameter capacity and normalization limit attribution of a gain to counting alone.
 
 **NOT RUN** on RTX A4000, including memory, CUDA backward, AMP, full-loss hardware smoke and 100-window performance. **NOT RUN** for full-scale training or quality comparisons. Use the committed source checkout, since the prior ZIP predates this mode. From the project root in Windows PowerShell with the project CUDA environment and authorized weights installed, stop on each failure.
