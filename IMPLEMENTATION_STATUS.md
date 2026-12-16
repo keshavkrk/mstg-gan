@@ -1,5 +1,9 @@
 # Implementation status
 
+**Release candidate.** [Test report](TEST_REPORT.md), [Stage 2 measurements](docs/pose_diagnostics.md) and [prior recursive evidence](docs/recursive_qualification.md) are linked to the [operator guide](GPU_HANDOVER.md). The CPU suite reached 78 PASS. The final `mstg/__main__.py` preflight isolates the FP32 convolution reference from TF32 and `scripts/pose_attribution.py` matches the CUDA determinism policy. The independent verification record next to the ZIP binds the final checkout and extracted suite to the archive checksum. Next external action is RTX A4000 setup and FP32 qualification. Hold study pilots for manifest and hardware approval. Hold full training for validation evidence, guide decisions, budget and explicit authorization. No GPU or exact reproduction claim.
+
+## Integration history
+
 **Integration 4.** Added `scripts/workload.py` and `tests/test_{workload,operator}.py`. `GPU_HANDOVER.md` and `TRAINING_GUIDE.md` now cover approved data, qualification, separate budgets, recovery and the 180+80 epoch workloads. `docs/pose_diagnostics.md` records the matched five-stage result. Pose accounts for essentially all of Stage 2 in both variants. Updated README, project plan dataset paragraph, architecture decisions, limitations and all three milestone documents. All 78 CPU tests passed, along with static parsing of 18 PowerShell blocks and 35 expanded module commands. No GPU or research schedule executed. Next package the transfer archive and rerun independently.
 
 **Integration 3.** Added `mstg/pilot.py`, extended `mstg/attribution.py` and `scripts/pose_attribution.py`, and tested deterministic continuation, failures, skips and isolation in `tests/test_{pilot,attribution}.py` (9 passed). A one-window QCO CPU integration pilot with real weights completed G and D, two panels and 189/189 nonzero gradient tensors at width 4. No GPU run. Added DCN and environment reporting in `mstg/__main__.py` and restricted `operator.ps1`. Next cross-check the workload and GPU command sequence.
@@ -8,11 +12,11 @@
 
 **Integration 1.** Retained Eq. 5 and existing dilation settings. Added per-layer tracing in `mstg/losses.py`, common-set attribution in `mstg/attribution.py` and `scripts/pose_attribution.py`, joint landmark coverage and numerical/isolation checks in `tests/test_attribution.py`. The focused CPU suite passed 16 tests. Production attribution is in progress. Next implement approved dataset portability and pilot limits.
 
-## FSTMM milestone
+## Historical FSTMM milestone
 
 The [recursive-gradient assessment](docs/recursive_qualification.md) reproduced the tiny long-range image gradients. All 189 QCO core tensors received finite nonzero gradients on the paired CPU fixture. The second loss dominated the shared parameter gradient. The [bounded GPU pilot](GPU_HANDOVER.md#mandatory-recursive-gradient-check-for-qco_v1) now requires a gradient report. Full training remains on hold. The complete CPU suite passed 61 tests.
 
-**Opt-in qco_v1 passed CPU qualification.** The [implementation report](docs/fstmm_implementation.md) records source conflicts, numerical checks and production-size measurements. The full suite passed 56 tests. Both modes completed five conditioned 256² stages with checkpointed backward on CPU. Final-only gradients were finite but extremely small. The default remains local_stats. Existing archives predate this milestone.
+**Opt-in qco_v1 passed CPU qualification.** The [implementation report](docs/fstmm_implementation.md) records source conflicts, numerical checks and production-size measurements. The full suite passed 56 tests. Both modes completed five conditioned 256² stages with checkpointed backward on CPU. Final-only gradients were finite but extremely small. The default remains local_stats. Pre-integration archives predate this milestone. Only use the newly checksummed release.
 
 Use the current checkout and [QCO qualification profile](configs/qco_qualification.yaml). After CUDA setup, run `python -m scripts.probe_fstmm --device cuda --recursive` from the activated environment. RTX A4000 memory, AMP and quality remain unverified. Hold full training.
 

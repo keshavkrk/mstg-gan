@@ -37,7 +37,10 @@ def check(cfg, full=False, env_only=False):
     with torch.autocast(device, enabled=cfg["amp"]):
         out = gate(x, x)
     with torch.no_grad():
-        normal = torch.nn.functional.conv2d(x, gate.dcn.weight, gate.dcn.bias, padding=1)
+        # Keep the tiny FP32 reference independent of cuDNN's TF32 convolution settings.
+        normal = torch.nn.functional.conv2d(
+            x.cpu(), gate.dcn.weight.cpu(), gate.dcn.bias.cpu(), padding=1
+        ).to(device)
         torch.testing.assert_close(out, x + gate.gate(x).sigmoid() * normal, rtol=1e-4, atol=1e-5)
     out.square().mean().backward()
     for layer in (gate.offset, gate.gate, gate.dcn):

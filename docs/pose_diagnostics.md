@@ -2,6 +2,8 @@
 
 **Decision.** Keep the objective unchanged. The measured Stage 2 derivative is almost entirely the pose derivative. On the common parameters, the pose projection accounts for 99.982% of the local_stats total and 100.0005% for qco_v1. The latter exceeds 100% because the remaining vector has a small opposing projection. Combining content, identity and adversarial gradients without pose gives only 0.4383 and 0.4457 respectively. A single initialization does not establish instability after optimization.
 
+The Stage 2 norm divided by the sum of the other four norms was 7.342 for local_stats and 6.779 for qco_v1. Over the five stages, weighted pose averaged 12.439 of 13.884 and 10.745 of 12.190 respectively.
+
 ## What was measured
 
 The new measurement ran on CPU with FP32, seed 42, full width 32, texture width 64, Eq. 5, five recursive stages, the same first clean 75° training sequence from the approved eight-subject fixture, the same seeded discriminator and real frozen VGG19 and SphereFace. The matching routine copies all non-texture parameters from the legacy initialization. The two texture parameterizations retain their native initializers. The fixed subset comprises 15,032,953 shared STG parameters in the encoder, six DGG blocks, three decoders including FGDB, and RGB head. It excludes the FSTMM-specific tensors, conditioning, estimator, feature networks and D. No optimizer step was taken for this comparison. CPU used eager execution to reuse activations. The CUDA command requests non-reentrant recomputation.

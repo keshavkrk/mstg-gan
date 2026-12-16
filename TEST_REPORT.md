@@ -1,5 +1,46 @@
 # Local verification record
 
+## Integration release, 16 December 2026
+
+**PASS** on Windows CPU, Python 3.11.18, torch 2.7.1+cpu, torchvision 0.22.1+cpu. No full training. The [current GPU procedure](GPU_HANDOVER.md) supersedes older command and packaging instructions below. The earlier 61-test baseline and both completed research milestones are retained.
+
+| Result | Execution and evidence |
+|---|---|
+| PASS | `python -m pytest -q tests/test_attribution.py tests/test_losses.py tests/test_models.py tests/test_fstmm_integration.py --tb=short`, 16 passed in 47.11 s |
+| PASS | `python -m pytest -q tests/test_profiles.py tests/test_crops.py tests/test_pipeline.py tests/test_fstmm_integration.py --tb=short`, 13 passed in 218.41 s |
+| PASS | `python -m pytest -q tests/test_pilot.py tests/test_attribution.py --tb=short`, 9 passed in 192.01 s |
+| PASS | `python -u -m pytest -q --tb=short --junitxml=.local/final-suite.xml`, 78 passed, 0 failed, 0 skipped, 391.57 s under concurrent CPU load |
+| PASS | `ruff check mstg tests scripts` and `ruff format --check mstg tests scripts`, 48 Python files |
+| PASS | PowerShell parser accepted 18 handover blocks. Dry expansion of 35 module invocations matched the project argument parsers. No production command was dispatched. |
+| PASS | [Matched attribution](docs/pose_diagnostics.md) used real frozen VGG19 and SphereFace, 256?, five stages and production width. The pose gradient accounts for Stage 2 under both modes. No coefficient or model change. |
+| PASS | Real-weight 64? QCO pilot below. One attempted window, two samples, G and D each updated once, zero skips or nonfinite events. Window 2.963 s including loader and observation, excluding diagnostics and persistence. G loss 1.4081, D loss 0.6980, gradients 0.6969 and 1.4936. All 189 shared generator tensors received finite nonzero gradients. Two validation panels and strips were written. Final target/generated/joint support 1/0/0. LMD unavailable. |
+| PASS | Verified all five local weight hashes and LPIPS calibration. Called `check(cfg, True)` with `configs/integration.yaml`. Frozen identity, pose and heatmap input derivatives and both evaluation networks passed. LPIPS issued torchvision deprecation warnings. |
+| PASS | Built `mstg.demo.build` with the existing integration landmark and baseline best checkpoints. A synthetic 75? callback produced both images, five outputs and four severity values. Loopback Gradio returned HTTP 200 and was closed. No public sharing. |
+| PASS, reused | Prior production-width 256? checkpointed five-stage CPU backward checks for both modes and [gradient results](docs/recursive_gradient_results.md). [Isolated FSTMM medians](docs/fstmm_implementation.md) for local_stats and qco_v1 were 41.10 / 187.45 ms forward and 42.29 / 289.31 ms backward. No repeated milestone experiment. |
+| NOT RUN | Actual CUDA, driver, 16 GB fit, cu126 setup, AMP, production GPU benchmarks and matched GPU pilots. Use [sections 1?5](GPU_HANDOVER.md). No NVIDIA GPU here. |
+| NOT RUN | Fresh internet installation this iteration, Linux, reviewed study-scale crop approval, post-curriculum validation, convergence or study evaluation. The authorized local weights were reused. No full-scale training permission. |
+
+The full-suite result includes every case in the following groups. Counts are from the JUnit record. Focused reruns overlap and are not added to the total.
+
+| Test modules under `tests/test_*.py` | Result |
+|---|---|
+| attribution 5, audit 6, contract 3, crops 1, data 4, engine 2 | 21 PASS |
+| fstmm_integration 4, loading 2, losses 2, models 5, operator 2, pilot 4 | 19 PASS |
+| pipeline 4, profiles 4, recursive_gradients 5, resources 3, texture 20, workload 2 | 38 PASS |
+
+The local integration pilot command uses only an existing approved development fixture. Always choose a fresh output root. The fixture hash is for this local check alone.
+
+~~~powershell
+$sha = (Get-Content outputs/integration/data/manifest.sha256 -Raw).Trim()
+python -u -m mstg pilot --config configs/integration.yaml --profile fixture8 --data outputs/integration/data --approved-manifest $sha --texture qco_v1 --fgdb equation5 --out outputs/pilot-real --pilot-phase baseline --windows 1 --diagnostic-every 1 --scratch
+~~~
+
+The final hardware preflight compares the active device's real DCN output with a tiny CPU FP32 convolution reference to avoid a cuDNN TF32 reference discrepancy. CUDA pose attribution requests deterministic cuDNN like the recursive probe. The final checkout and extracted regression outcomes for these changes are in the release record. CUDA execution remains NOT RUN.
+
+Archive acceptance uses `python -m scripts.package`, independent SHA-256 and CRC checks, exact file-by-file comparison with tracked source and an isolated extraction with its own CPU environment. Run `python -m pip check` and `python -m pytest -q --tb=short` from that extraction. The checksum-bound release verification record is kept alongside the ZIP to avoid changing the archive under test.
+
+## Historical evidence from earlier milestones
+
 Windows, 16 December 2026 local time. Intel Core 5 120U, 12 logical processors, about 32 GB RAM, Intel graphics. Python 3.11.18, PyTorch 2.7.1+cpu, torchvision 0.22.1+cpu, NumPy 2.2.6, OpenCV headless 4.12.0.88, Pillow 11.3.0, pytest 9.2.0. CUDA unavailable. The starting workspace had the two project instructions, dataset and references, no Python installation usable from the shell and no Git repository. A local Python environment and Git repository were initialized. Tests and artifacts stayed on this machine.
 
 ## Final pre-training audit

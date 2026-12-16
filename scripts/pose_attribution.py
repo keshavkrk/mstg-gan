@@ -21,6 +21,8 @@ def run(args):
     cfg = load(Path("configs/qco_qualification.yaml"))
     cfg["device"] = args.device
     torch.set_num_threads(cfg["threads"])
+    if args.device == "cuda":
+        torch.backends.cudnn.deterministic = True
     if (
         args.out.resolve().is_relative_to(args.root.resolve())
         or not (args.data / "approval.json").is_file()
