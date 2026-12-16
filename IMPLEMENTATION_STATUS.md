@@ -1,5 +1,7 @@
 # Implementation status
 
+**Integration 1.** Retained Eq. 5 and existing dilation settings. Added per-layer tracing in `mstg/losses.py`, common-set attribution in `mstg/attribution.py` and `scripts/pose_attribution.py`, joint landmark coverage and numerical/isolation checks in `tests/test_attribution.py`. The focused CPU suite passed 16 tests. Production attribution is in progress. Next implement approved dataset portability and pilot limits.
+
 ## FSTMM milestone
 
 The [recursive-gradient assessment](docs/recursive_qualification.md) reproduced the tiny long-range image gradients. All 189 QCO core tensors received finite nonzero gradients on the paired CPU fixture. The second loss dominated the shared parameter gradient. The [bounded GPU pilot](GPU_HANDOVER.md#mandatory-recursive-gradient-check-for-qco_v1) now requires a gradient report. Full training remains on hold. The complete CPU suite passed 61 tests.

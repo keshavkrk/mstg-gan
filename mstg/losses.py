@@ -39,7 +39,7 @@ def landmarks(pred, target, temp, threshold):
     return loss, (weights > 0).float().mean()
 
 
-def objective(outputs, d, batch, disc, features, cfg, weights):
+def objective(outputs, d, batch, disc, features, cfg, weights, *, pose_trace=None):
     """All images are matched in stage-major order. The negative stays differentiable."""
     steps = len(outputs)
     y = torch.cat(outputs).float()
@@ -64,9 +64,12 @@ def objective(outputs, d, batch, disc, features, cfg, weights):
             scale = a[0].numel() ** 0.5
             denom = (a - negative).flatten(1).norm(dim=1) / scale
             distances.append(denom.detach().mean())
-            ratios.append(
-                w * ((a - p).flatten(1).norm(dim=1) / scale / (denom + cfg["epsilon"])).mean()
-            )
+            positive_rms = (a - p).flatten(1).norm(dim=1) / scale
+            stabilized = denom + cfg["epsilon"]
+            ratio = positive_rms / stabilized
+            ratios.append(w * ratio.mean())
+            if pose_trace is not None:
+                pose_trace.append((a[0].numel(), positive_rms, denom, stabilized, ratio))
         terms["pose"] = sum(ratios)
         details["pose_distance"] = torch.stack(distances).mean()
         terms["adv"] = bce(disc(y), True)
@@ -80,6 +83,11 @@ def objective(outputs, d, batch, disc, features, cfg, weights):
             details["coverage"] = coverage
             details["target_coverage"] = coverage
             details["generated_coverage"] = reliable(generated, cfg["confidence"]).float().mean()
+            details["joint_coverage"] = (
+                (reliable(generated, cfg["confidence"]) & reliable(target, cfg["confidence"]))
+                .float()
+                .mean()
+            )
             details["landmark_skipped"] = (coverage == 0).float()
         if "deg" in weights:
             terms["deg"] = F.mse_loss(d.float(), batch["degradation"])
