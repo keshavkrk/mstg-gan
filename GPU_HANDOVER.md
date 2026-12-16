@@ -1,132 +1,206 @@
 # RTX A4000 operator guide
 
-The supplied code is CPU-tested. The first CUDA run is a hardware acceptance test. Do not start the full workflow until the project lead authorizes the dataset, crop review, benchmark and training. You do not need to edit Python.
+Start with FP32. Sections 1?6 stop at the qualification and pilot gates. Run each block in the same PowerShell session and check its output. Stop at the first exception, wrong GPU, mismatch, skipped update, nonfinite value, failed gradient screen or out-of-memory error. Preserve evidence and contact the lead. Use private local storage. Never upload subjects or weights to a public service.
 
-## 1. Set up the workstation
+## 1. Check and install
 
-1. Compare `(Get-FileHash .\MSTG-GAN-source.zip -Algorithm SHA256).Hash` with the value in the accompanying .sha256 file. Extract the code archive to a short writable local path. Keep data elsewhere. Avoid public or synced output folders. The archive excludes images, weights, checkpoints and Python environments. Confirm permissions and split policy with the project lead.
-2. Install 64-bit Python 3.11 including the Python launcher and Tcl/Tk. Have the workstation administrator install the NVIDIA driver if needed. In PowerShell, run `nvidia-smi`. Confirm the GPU name and about 16 GB VRAM. Close other GPU jobs.
-3. Plan for the raw data plus at least 25 GB free working space as a starting allowance. The environment, downloaded weights, crops, optimizer states and outputs use separate space. Additional experiments and long logs require more. No runtime or VRAM fit has been established.
-4. Open PowerShell in the project folder. Double-click `setup.cmd` or run the setup command below. It creates a local environment, installs the [matched PyTorch 2.7.1 and torchvision 0.22.1 CUDA 12.6 wheels](https://pytorch.org/get-started/previous-versions/), checks dependencies and DCN backward, then runs offline tests. The NVIDIA driver must support this build. Setup does not install a driver.
+The source ZIP excludes environments, private data and model files. Use a short new folder. From the folder containing the ZIP and checksum, compare the digest with the one received privately from the lead. Install 64-bit Python 3.11 with launcher and Tcl/Tk. The workstation administrator must provide the NVIDIA driver. Confirm an RTX A4000 with about 16 GB free of competing jobs. Check available disk space for environments, weights, crops, checkpoints and backups.
 
 ~~~powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1 cuda
-$py = ".\.venv\Scripts\python.exe"
-& $py -m mstg env
+$ErrorActionPreference = 'Stop'
+$hash = (Get-FileHash .\MSTG-GAN-source.zip -Algorithm SHA256).Hash
+if ($hash -ne ((Get-Content .\MSTG-GAN-source.sha256 -Raw) -split '\s+')[0]) { throw 'Archive mismatch' }
+Expand-Archive .\MSTG-GAN-source.zip -DestinationPath .\release
+Set-Location .\release\MSTG-GAN
+New-Item -ItemType Directory -Path outputs\qualification -Force | Out-Null
+$q = 'outputs/qualification'
+nvidia-smi | Tee-Object "$q/nvidia-smi.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Check NVIDIA driver' }
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 cuda
+if ($LASTEXITCODE -ne 0) { throw 'Setup failed' }
 ~~~
 
-Recreate the PowerShell variables used in each new session. Expect a CUDA device and `DCN forward and backward OK`. Stop on errors. For Linux run `bash setup.sh cuda` and use `.venv/bin/python` instead of `& $py`. For the full dataset you can also double-click `operator.cmd` and type one action at a time. It prompts for a raw directory when needed. Keep the same output folder throughout.
+Setup installs the pinned torch 2.7.1 and torchvision 0.22.1 cu126 pair, checks dependencies, runs the DCN preflight and offline tests. It does not install a driver. Confirm driver compatibility by executing the CUDA build and DCN tests. The CUDA version shown by `nvidia-smi` alone cannot confirm this. For Linux use `bash setup.sh cuda`, then `.venv/bin/python` with the same module arguments. Windows is the target.
 
-## 2. Install authorized feature weights
-
-After confirming usage rights, run the following once with internet access. The first command downloads approximately 1.4 GB from upstream sources. No faces are uploaded.
+In a new terminal start from the extracted project directory and repeat these variable definitions. The helper stops a block on native command failure. For failures also retain the console error locally and return a redacted copy at `outputs/qualification/failure.txt`.
 
 ~~~powershell
-& $py -m mstg weights
-& $py -m mstg check
+$ErrorActionPreference = 'Stop'
+$py = '.\.venv\Scripts\python.exe'
+$q = 'outputs/qualification'
+function Invoke-MstgStep {
+    & $py @args
+    if ($LASTEXITCODE -ne 0) { throw "Project command failed with exit $LASTEXITCODE" }
+}
+Invoke-MstgStep -m pip check
+Invoke-MstgStep -m mstg env --require-a4000 --out $q
 ~~~
 
-An authorized offline operator can instead place the five files listed in [docs/resources.md](docs/resources.md) directly under `weights` before the check. Expect three input-gradient confirmations, evaluation network checks and DCN success. A torchvision deprecation warning inside LPIPS is expected. A failed digest is a hard stop.
-
-## Optional hardware check before the full collection arrives
-
-Only use folders 1 through 8 if their use on this workstation is authorized. Use PowerShell for this smaller check. It keeps the full 256² architecture, real losses and FP32 settings. It cannot run a training phase. You may stop after step 2 if no data are approved.
+After authorization to use all five model files, install and verify them. Allow about 1.4 GB of downloads. For offline copies see [sources and terms](docs/resources.md). The installer verifies archive and file digests and refuses a mismatched existing file. A separate check loads the frozen networks, tests gradients to the input and runs LPIPS and ArcFace. Expect three input-gradient confirmations and successful evaluation and DCN checks.
 
 ~~~powershell
-$sample = Read-Host "Folder containing the eight approved subject folders"
-$cfg = "configs/qualification.yaml"
-& $py -m mstg prepare --config $cfg --root $sample
-& $py -m mstg review --config $cfg --root $sample
+Invoke-MstgStep -m mstg weights
+Invoke-MstgStep -m mstg check --require-a4000 --out $q | Tee-Object "$q/check.txt"
 ~~~
 
-Follow the review procedure below for all eight groups. Only then run
+## 2. Restricted eight-subject qualification
+
+Use only authorized folders 1 through 8 with all six pitch views each. This is a hardware fixture. It cannot enter production. Leave the raw directory unchanged. The following variables also support the recursive and attribution scripts.
 
 ~~~powershell
-& $py -m mstg prepare --config $cfg --root $sample --approve-crops
-& $py -m mstg benchmark --config $cfg --root $sample --steps 3
+$sample = (Read-Host 'Authorized parent of folders 1 through 8').Trim('"')
+$fixture = @('--profile','fixture8','--root',$sample,'--out',$q)
+Invoke-MstgStep -m mstg inspect @fixture
+Invoke-MstgStep -m mstg prepare @fixture
+Invoke-MstgStep -m mstg review @fixture
 ~~~
 
-Keep `outputs/qualification/benchmark.json`. This smoke check cannot establish production throughput. Stop here until the lead supplies the authorized full root and split. The laptop inventory of 472 subjects is 455 short of the default requirement. Do not merge noisepic or replicate subjects.
+Inspect every person and all views. Click the source to move the square, use the wheel to resize, then **Accept six and next** to save. **Next** alone does not save. Check extreme pitch, partial faces, bystanders and occlusions. Exclude an uncertain group. Close the editor after review. In a headless environment review every sheet, edit only `x,y,side,action` in `data/review.csv`, use `accept`, `manual` or `exclude`, and repeat `prepare` with `--preview`. Approval attests that all six views of every retained subject were reviewed. Stop on exclusions and consult the lead.
+
+~~~powershell
+Invoke-MstgStep -m mstg prepare @fixture --approve-crops
+Invoke-MstgStep -m scripts.probe_fstmm --device cuda --recursive | Tee-Object "$q/fstmm.txt"
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg benchmark --profile fixture8 --texture $mode --fgdb equation5 --require-a4000 --data "$q/data" --approved-manifest (Get-Content "$q/data/manifest.sha256" -Raw).Trim() --out "$q/$mode" --steps 3
+}
+~~~
+
+The local fixture digest above checks the just-reviewed hardware fixture only. The full dataset requires a digest from the lead. This synthetic FSTMM comparison includes forward/backward timing and five-stage checkpointed recursion. The fixture benchmark uses real feature losses and actual G and D updates.
 
 ### Mandatory recursive-gradient check for qco_v1
 
-Use the current checkout and FP32. For the QCO pilot, set `$cfg = "configs/qco_qualification.yaml"` before the eight-group preparation, review, approval and three-window benchmark above. Its benchmark file is `outputs/qco_qualification/benchmark.json`. Keep that file. The following checks use the same approved fixture, both full-width models and frozen feature weights. They perform no optimizer updates. Stop on any error.
+Run once on the actual GPU for both variants. These commands do no training. Use fresh directories on retries and record their names. Compare with [the existing CPU evidence](docs/recursive_qualification.md). Review every group, gradient direction, element coverage, nonfinites and output attenuation. A successful exit alone does not pass this gate.
 
 ~~~powershell
-$grad = "outputs/recursive-$(Get-Date -Format yyyyMMdd-HHmmss)"
-& $py -m scripts.recursive_gradients --device cuda --root $sample --data outputs/qco_qualification/data --out $grad
-if ($LASTEXITCODE -ne 0) { throw "Gradient probe failed" }
-& $py -m scripts.gradient_report $grad
-if ($LASTEXITCODE -ne 0) { throw "Hold qualification and review gradient flags" }
+$grad = "$q/recursive"
+Invoke-MstgStep -m scripts.recursive_gradients --device cuda --root $sample --data "$q/data" --out $grad
+Invoke-MstgStep -m scripts.gradient_report $grad
+Invoke-MstgStep -m scripts.pose_attribution --device cuda --root $sample --data "$q/data" --out "$q/pose"
 ~~~
 
-Return the six aggregate JSON files and `summary.md` in `$grad`, plus the QCO benchmark JSON. Include the summary in the final hardware report. Send only redacted errors on failure. No faces or manifests. Check that metadata identifies the RTX A4000. Review all stages, coverage, nonfinite counts, saturation and parameter groups against the [CPU assessment](docs/recursive_qualification.md). Stop after this bounded pilot. Missing or ineffective gradients across a substantial part of the shared generator block training even if the program exits successfully. A later full-data benchmark requires its own approved QCO configuration and output directory.
+## 3. Prepare the authorized study collection
 
-## 3. Prepare and review the full dataset
+The lead supplies `available472` (provisional 378/47/47) or `original927` (720/80/127), the authorized root and protocol. Do not combine collections or noisepic. A missing collection need not block hardware qualification. Keep the restricted fixture results separate. Confirm the [profile and exclusion rules](TRAINING_GUIDE.md#dataset-approval).
 
 ~~~powershell
-$root = Read-Host "Full path to the authorized tilt_face folder"
-& $py -m mstg inspect --root $root
-& $py -m mstg prepare --root $root
-& $py -m mstg review --root $root
+$setName = Read-Host 'Lead-approved profile name'
+if ($setName -notin 'available472','original927') { throw 'Study profile required' }
+$raw = (Read-Host 'Authorized paired collection root').Trim('"')
+$prep = "outputs/$setName"
+$source = @('--profile',$setName,'--root',$raw,'--out',$prep)
+Invoke-MstgStep -m mstg inspect @source
+Invoke-MstgStep -m mstg prepare @source
+Invoke-MstgStep -m mstg review @source
 ~~~
 
-The expected full inventory is 927 subjects with six views each. Point directly to the parent of numeric folders. Supported views are 0, 15, 30, 45, 60 and 75. Examples include `1/image15.jpg`, `1/15.BMP` and `1/15/frame.png`. The default independent split requires 720/80/127 subjects. If counts differ or official IDs are available, get the approved YAML from the project lead before proceeding. Never rename an unrelated image to fill a missing view.
-
-Each editor page shows one subject. Confirm that the intended face stays centered at comparable scale. Click its center in the top row and scroll over that image to change the square size. Inspect the lower row and choose **Accept six and next**. Back and Next discard unaccepted edits. Check extreme views, masks and bystanders carefully. Use **Exclude group** if a view cannot be resolved. A new window resumes at the first pending row. Close it after saving the final page.
-
-Without Tcl/Tk, inspect every `outputs/a4000/data/review_*.png`. Correct `review.csv` using source-pixel left, top and side values in x, y, side. Mark corrections manual, or mark any unusable row exclude to quarantine all six. Keep hashes, order and paths unchanged. Run prepare with `--preview` to regenerate sheets. Review is required even for single detections. The approval command explicitly accepts every remaining pending box.
+Follow the same human review procedure. Run the next command only after review. Send `data/summary.json` and `data/inventory_summary.json` to the lead. Stop for independent manifest approval.
 
 ~~~powershell
-& $py -m mstg prepare --root $root --approve-crops
+Invoke-MstgStep -m mstg prepare @source --approve-crops
 ~~~
 
-Expect `Verified outputs\a4000\data\manifest.csv`. The tool checks raw hashes and approved PNGs on subsequent runs. After exclusions, a mismatched count stops processing until an approved split is supplied. Never modify approved data in place.
-
-## 4. Establish GPU compatibility
+For pre-approved portable crops, skip raw preparation and point `$dataDir` to the directory containing `manifest.csv` and `crops`. Set `$setName` as above. Obtain the digest separately, never from the transferred study tree itself. Recreate these variables on resume.
 
 ~~~powershell
-& $py -m mstg benchmark --root $root --steps 3
-& $py -m mstg benchmark --root $root --steps 100
+$dataDir = (Read-Host 'Approved data folder, for example outputs/available472/data').Trim('"')
+$sha = (Read-Host 'Manifest SHA-256 supplied by the lead').Trim()
+$dataset = @('--profile',$setName,'--data',$dataDir,'--approved-manifest',$sha)
+Invoke-MstgStep -m mstg verify-data @dataset
+Invoke-MstgStep -m scripts.workload --profile $setName --out "$q/workload.json"
 ~~~
 
-The wrapper calls these actions smoke and benchmark. Both use a fresh model and real alternating updates on reviewed batches, five unmeasured warmup steps and no saved training weights. The first measured window includes 75°. The longer run replaces the short summary. Check `outputs/a4000/benchmark.json` for the expected GPU, steps, the five stage counts, seconds per optimizer window, samples per second and peak allocated and reserved MiB. Require exit 0, finite losses and gradients, both skipped update counts zero, adequate free VRAM and all five stage counts positive in the 100-step run. Send the aggregate numbers to the lead before planning a schedule. Account separately for validation, saving and evaluation.
+## 4. Production-size benchmarks
 
-Keep FP32 unless the lead authorizes a separate AMP test. For that test use `--config configs/amp.yaml` on the full prepare, review, approval and benchmark commands with its own output folder. Check the same gates. Never use `run --steps` to limit training.
-
-## 5. Train, monitor and resume
-
-After authorization, run
+Use both variants with the same approved study data. Inspect the three-window results before continuing. On memory failure stop other jobs and preserve the error. Never detach stages, skip losses or change widths. The benchmark trains a disposable fresh landmark-phase model. It saves no pilot or production checkpoint. It performs five unmeasured warm-up attempts and then exactly 3 or 100 **measured attempted windows**, each of two microbatches at batch one. The first measured window contains a five-stage example. It cycles through the loader and can cross an epoch boundary. Both measured and warm-up skips fail qualification. `benchmark.json` is the latest copy. Retain both numbered files. A benchmark is not a time estimate for every phase.
 
 ~~~powershell
-& $py -m mstg run --root $root
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg benchmark @dataset --require-a4000 --texture $mode --fgdb equation5 --steps 3 --out "$q/study/$mode"
+}
 ~~~
-
-The master runs single, two, baseline, estimator, robust, warm, proposed and landmark. It loads best parent checkpoints and scores validation data each epoch. Optional matched ablations are separate. For a custom output path, append the same `--out "path"` to every data and training command starting at step 3.
-
-Open a second PowerShell in the project directory for monitoring.
 
 ~~~powershell
-.\.venv\Scripts\python.exe -m tensorboard.main --logdir outputs/a4000/checkpoints --host 127.0.0.1
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg benchmark @dataset --require-a4000 --texture $mode --fgdb equation5 --steps 100 --out "$q/study/$mode"
+}
 ~~~
 
-Open the local URL it prints. Check loss values, gradients, batch progress, learning rate, elapsed time, estimated remaining training time and memory. Inspect each phase's samples folder. Strips run from input through predictions to the matched target. Early outputs may be poor. Report persistent collapse, extreme pose ratios or low landmark coverage.
+AMP is optional and separately authorized after FP32. Use a fresh root, first `Invoke-MstgStep -m mstg check --config configs/amp.yaml --require-a4000 --out outputs/amp` and `Invoke-MstgStep -m scripts.probe_fstmm --device cuda --recursive --amp`. Repeat both benchmark blocks and selected pilots with `--config configs/amp.yaml` and fresh AMP output roots. Validation diagnostics continue in FP32. Never resume an FP32 optimizer in AMP.
 
-For a planned interruption, wait for a checkpoint update, then press Ctrl+C. Repeat the master command after restarting. Add `--resume` to require existing progress. It checks configuration, parent hashes, manifest and weights. Each phase keeps `outputs/a4000/checkpoints/PHASE/latest.pt` and `best.pt`. The default save interval is 250 optimizer windows plus epoch end. Unsaved updates will be replayed. An interruption during evaluation can require reevaluation. Do not run two writers in the same output folder.
+## 5. Bounded matched pilots
 
-## 6. Evaluate and demonstrate
+Proceed only after the lead accepts the GPU checks and authorizes the pilot budget. The following **separate** blocks each authorize a maximum of 100 attempts per variant and phase. Execute only the requested blocks. The default seed is 42. One paired block uses up to 200 attempts. All three total up to 600. Use the same approved validation panel, seed and budget for each comparison. This short single-stage run stays within content-only warm-up on both study profiles.
 
 ~~~powershell
-& $py -m mstg evaluate --root $root
-& $py -m mstg demo --baseline outputs/a4000/checkpoints/baseline/best.pt
+$trial = 'outputs/trial42'
+$pilotArgs = $dataset + @('--require-a4000','--fgdb','equation5','--pilot-seed','42','--validation-subjects','3','--diagnostic-every','50','--out',$trial)
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg pilot @pilotArgs --texture $mode --pilot-phase single --scratch --windows 100
+}
 ~~~
 
-The master already evaluates at completion. The first command regenerates the tables. See `outputs/a4000/metrics` for per_image.csv, aggregate.csv, paired.csv, run.json and comparison strips. Missing LMD means no reliable matched landmark, tracked in coverage and invalid counts. The demo runs on localhost with CPU by default. Upload an authorized image, preview and check the crop, specify downward pitch, then generate. The result has a download button. Close the terminal or press Ctrl+C when finished.
+Inspect the summaries and validation panels first. The next block transfers the last successful single-stage pilot weights and starts fresh optimizers.
 
-## Troubleshooting
+~~~powershell
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg pilot @pilotArgs --texture $mode --pilot-phase two --init-from "$trial/pilots/$mode/single/latest.pt" --windows 100
+}
+~~~
 
-- **CUDA missing or DCN failed** — verify the driver and rerun GPU setup from the project root. Never substitute a CPU wheel for the workstation run.
-- **Out of memory** — stop other jobs, preserve the memory summary and retry the benchmark. Full recursion already starts at batch one with recomputation. Ask the lead to validate the optional AMP profile separately. Never detach stages or skip losses.
-- **Review or hash mismatch** — restore the original files or select a fresh output directory. Never replace checkpoints with arbitrary downloads.
-- **Missing parent** — run the normal master command from the same output directory. For a deliberate repeat, see [TRAINING_GUIDE.md](TRAINING_GUIDE.md).
-- **Network interrupted** — rerun setup or weights. Check remaining disk space. Existing valid models are reused. Keep a mismatched file separate until its origin is resolved.
+~~~powershell
+foreach ($mode in 'local_stats','qco_v1') {
+    Invoke-MstgStep -m mstg pilot @pilotArgs --texture $mode --pilot-phase baseline --init-from "$trial/pilots/$mode/two/latest.pt" --windows 100
+}
+~~~
+
+For interrupted pilots, repeat only the affected command with `--resume` replacing `--scratch` or `--init-from PATH`, the same total budget and identical arguments. A reserved attempt counts even after a crash. A stopped, skipped or interrupted run requires review. Only with a new budget approval use `--resume --extend --windows 200` for 200 **total** attempts. Use a fresh trial directory to change seed or parent lineage. Pilots never enter the production schedule. Review [the validation criteria](docs/pose_diagnostics.md#validation-decision) with the lead.
+
+## 6. Return before production approval
+
+Send the following through the authorized private channel. Use relative paths under the project directory. Include run date, archive digest, selected precision, variant, command, exit code and any failure with personal paths and subject identifiers redacted. A failed step blocks the next gate. Preserve the unedited originals locally.
+
+| Folder | Files |
+|---|---|
+| `outputs/qualification/` | `nvidia-smi.txt`, `env.json`, `check.json`, `check.txt`, `fstmm.txt`, `workload.json`, `failure.txt` if needed |
+| `outputs/qualification/data/` and `outputs/<profile>/data/` | `inventory_summary.json`, `summary.json`, `remaining.json` if available. For exclusions return counts and redacted reason totals. Keep individual reviews private. |
+| `outputs/qualification/<mode>/` | `benchmark-3.json` |
+| `outputs/qualification/recursive/` | **All six** of `metadata.json`, `original_local_stats.json`, `original_qco_v1.json`, `aligned_qco_v1.json`, `paired_local_stats.json`, `paired_qco_v1.json`, plus `summary.md` |
+| `outputs/qualification/pose/` | `local_stats.json`, `qco_v1.json`, `progress.jsonl` |
+| `outputs/qualification/study/<mode>/` | `benchmark-3.json` and `benchmark-100.json` |
+| `outputs/trial42/pilots/<mode>/<phase>/` | `summary.json`, `attempt.json`, `train.jsonl`, `diagnostics-000000.json`, `diagnostics-000050.json`, `diagnostics-000100.json`, `failure.json` if present. Each panel contains stage gradients, VGG distances, alignments, MSE, target/generated/joint coverage and nullable LMD. |
+
+Keep pilot `latest.pt` locally for recovery. Review `strips/000000_000.png` and `strips/000100_000.png` locally. They include input and target faces. Return only explicitly authorized representative strips privately, otherwise supply the local review findings. Exclude raw images, crops, full manifests, credentials and pretrained model files. **Stop here for separate written training approval.**
+
+## 7. Authorized production only
+
+Require a signed-off profile and hash, guide-selected variant, FP32 results, adequate pilot evidence and budget. The lead supplies the mode. Never copy a pilot checkpoint into production. The following single launch automatically sequences single, two, baseline, estimator, robust, warm, proposed and landmark. It leaves the test set untouched.
+
+~~~powershell
+$chosen = Read-Host 'FSTMM variant named in the written training approval'
+if ($chosen -notin 'local_stats','qco_v1') { throw 'Approved variant required' }
+$trainDir = "outputs/production/$setName/$chosen"
+$prod = $dataset + @('--require-a4000','--texture',$chosen,'--fgdb','equation5','--out',$trainDir)
+$abl = $prod + @('--config','configs/ablation.yaml')
+Invoke-MstgStep -m mstg run @prod --authorize-training
+~~~
+
+Monitor in a second terminal from the project directory. Recreate `$py` and `$trainDir` there. The dashboard is local only. For recovery restore the variables above without launching the first command again and run the resume command in the original terminal.
+
+~~~powershell
+& $py -m tensorboard.main --logdir "$trainDir/checkpoints" --host 127.0.0.1
+~~~
+
+~~~powershell
+Invoke-MstgStep -m mstg run @prod --authorize-training --resume
+~~~
+
+Optional matched ablations require their own approval after core completion. Run `Invoke-MstgStep -m mstg run @abl --authorize-training` in the same experiment root. After validation decisions are locked, score the held-out set. Run `Invoke-MstgStep -m mstg evaluate @abl` only if those branches are complete. Use the local demo on authorized images. Inspect the crop before generation.
+
+~~~powershell
+Invoke-MstgStep -m mstg evaluate @prod
+Invoke-MstgStep -m mstg demo --out $trainDir --baseline "$trainDir/checkpoints/baseline/best.pt"
+~~~
+
+## 8. Return after training
+
+Under `$trainDir/checkpoints/<phase>/` retain `resolved.yaml`, `log.jsonl`, `events/`, `samples/`, `best.pt` and `latest.pt`. Return logs, configs and trusted best/latest checkpoints on private storage with SHA-256 digests. Include `metrics/run.json`, `metrics/per_image.csv`, `metrics/aggregate.csv` and `metrics/paired.csv` under `$trainDir`. For authorized optional runs include branch checkpoints and the same tables under `$trainDir/ablation/metrics/`. Per-image rows, `metrics/comparisons/` and sample strips require private handling. Provide only approved examples. Describe missing metrics, failures, changed budgets and validation decisions. Synthetic degradations do not establish performance on real surveillance imagery.

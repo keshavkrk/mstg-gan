@@ -1,6 +1,8 @@
 # MSTG-GAN architecture fidelity and qualification decisions
 
-**Recommendation.** Qualify the current FP32 build on the RTX A4000 using approved data. Keep full training on hold. For an independent study, name the baseline **MSTG-GAN with local texture moments and Eq. 5 fusion**. For a reproduction study, resolve FSTMM first. No measured accuracy or GPU performance is inferred here.
+**Integration update.** The original comparison below predates [the opt-in QCO implementation](fstmm_implementation.md). Keep both variants. Fig. 3 leaves the additional projection, concatenation widths and post-fusion convolution underspecified. We retained Eq. 5 alone. See [pose attribution](pose_diagnostics.md) and use the [current GPU handover](../GPU_HANDOVER.md) for every command and dataset decision.
+
+**Historical recommendation.** Qualify the current FP32 build on the RTX A4000 using approved data. Keep full training on hold. For an independent study, name the baseline **MSTG-GAN with local texture moments and Eq. 5 fusion**. For a reproduction study, resolve FSTMM first. No measured accuracy or GPU performance is inferred here.
 
 | Decision | Paper evidence | Current build | Recommendation before committing GPU time |
 |---|---|---|---|

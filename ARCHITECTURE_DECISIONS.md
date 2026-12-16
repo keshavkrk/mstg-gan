@@ -1,5 +1,11 @@
 # Architecture and source decisions
 
+## Integration decisions
+
+The default `local_stats` reproduces the legacy path. `qco_v1` is a separately qualified candidate from [the statistical texture study](docs/fstmm_implementation.md). Fig. 3 does not specify enough to add a second fusion path. In each of three decoder levels, the same conditioned tensor feeds DCN and the skip. The texture alone supplies 18 offsets and channelwise sigmoid gates. Independent conditioning MLPs start as identities and reuse one predicted vector for blur, noise, resolution loss and JPEG. Retain Eq. 5 and the assumed DGG dilation order 1, 2, 4, 8, 4, 2. No external restoration stage.
+
+[Stage 2](docs/pose_diagnostics.md) is pose dominated at initialization under both variants. Preserve the live negative, RMS reduction, 0.01 stabilizer, loss weights, GroupNorm, five shared recursions and intermediate objectives. Keep frozen FAN supervision on the last frontal output only. Training weights come from detached target confidence. Joint reliability gates evaluation distance only. Confirm all choices with the guide before scientific claims.
+
 Read the [pre-training audit](docs/pretraining_audit.md) for the expected effects of the approximations, gradient evidence, and the distinction between training and evaluation landmark masks.
 
 ## Baseline

@@ -1,5 +1,7 @@
 # Statistical texture guidance for MSTG-GAN
 
+Both modes are selectable via `--texture`. GPU qualification compares matched common initial weights, splits, diagnostics and budgets. See [the operator procedure](../GPU_HANDOVER.md) and [the loss decomposition](pose_diagnostics.md). Selection still requires validation evidence.
+
 ## Evidence and design decision
 
 **A** means explicit in [Zeng et al., TIP 2025](https://doi.org/10.1109/TIP.2025.3548896). **B** means explicit in Zhu's paper or release, identified separately when they conflict. **C** is an inference about transferring the method. **D** is our engineering choice. Neither C nor D establishes what Zeng trained.

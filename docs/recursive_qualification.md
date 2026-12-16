@@ -1,5 +1,7 @@
 # Recursive-gradient qualification at initialization
 
+The follow-up [per-objective measurements](pose_diagnostics.md) isolate Stage 2 on the same shared parameters. The pilot records fixed validation probes before optimization, at intervals and after the final attempt. The historical initialization evidence below stays unchanged.
+
 [Complete CPU tables](recursive_gradient_results.md) · [Bounded workstation steps](../GPU_HANDOVER.md#mandatory-recursive-gradient-check-for-qco_v1)
 
 **GO for a bounded FP32 GPU pilot. NO-GO for full training.** The monitored shared parameter groups receive usable numerical signals in this CPU fixture, including during the short curriculum. The remaining risks are extreme variation in stage contributions, weak long-range image gradients and insufficient evidence across inputs and training phases. Keep the architecture, loss weights, recursion and default mode unchanged.
