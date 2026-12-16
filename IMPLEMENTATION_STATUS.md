@@ -1,5 +1,13 @@
 # Implementation status
 
+## FSTMM milestone
+
+**Opt-in qco_v1 passed CPU qualification.** The [implementation report](docs/fstmm_implementation.md) records source conflicts, numerical checks and production-size measurements. The full suite passed 56 tests. Both modes completed five conditioned 256² stages with checkpointed backward on CPU. Final-only gradients were finite but extremely small. The default remains local_stats. Existing archives predate this milestone.
+
+Use the current checkout and [QCO qualification profile](configs/qco_qualification.yaml). After CUDA setup, run `python -m scripts.probe_fstmm --device cuda --recursive` from the activated environment. RTX A4000 memory, AMP and quality remain unverified. Hold full training.
+
+## Prior repository gates
+
 **CPU engineering gates passed. GPU qualification and full-data research acceptance remain open.** No full training was started. Read the [final audit](docs/pretraining_audit.md) before the workstation run. The source archive is created with `python -m scripts.package`. It excludes datasets, local software installations, weights and private artifacts.
 
 | Plan gate | State | Evidence or remaining work |

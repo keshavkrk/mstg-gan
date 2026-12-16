@@ -6,6 +6,8 @@ from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 from torchvision.ops import DeformConv2d
 
+from .texture import QCOTexture
+
 
 def conv(i, o, stride=1, d=1):
     return nn.Conv2d(i, o, 3, stride, padding=d, dilation=d)
@@ -138,7 +140,7 @@ class STG(nn.Module):
         if len(dilations) != 6:
             raise ValueError("Six DGG blocks required")
         self.encoder = Encoder(w)
-        self.fstmm = FSTMM(w, texture, mode)
+        self.fstmm = QCOTexture(w, texture) if mode == "qco_v1" else FSTMM(w, texture, mode)
         self.dgg = nn.Sequential(*(DilatedGate(8 * w, d) for d in dilations))
         self.decoder = nn.ModuleList(
             DecoderLevel(c, texture, condition) for c in (8 * w, 4 * w, 2 * w)

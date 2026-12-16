@@ -1,0 +1,2 @@
+extends: qualification.yaml
+model: {mode: qco_v1}
