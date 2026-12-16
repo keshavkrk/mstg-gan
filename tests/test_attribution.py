@@ -1,5 +1,5 @@
-from pathlib import Path
 import random
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -15,12 +15,12 @@ def setup_case():
     cfg = load(Path("configs/smoke.yaml"))
     cfg["recompute"] = True
     e = Engine(cfg, "baseline")
-    batch = dict(
-        input=torch.rand(1, 3, 64, 64),
-        targets=torch.rand(1, 5, 3, 64, 64),
-        angle=[75],
-        subject_id=["fixture"],
-    )
+    batch = {
+        "input": torch.rand(1, 3, 64, 64),
+        "targets": torch.rand(1, 5, 3, 64, 64),
+        "angle": [75],
+        "subject_id": ["fixture"],
+    }
     return cfg, e, batch
 
 

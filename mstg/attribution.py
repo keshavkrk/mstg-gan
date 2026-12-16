@@ -161,6 +161,9 @@ def _measure(net, disc, features, batch, cfg, progress):
             name: v / cfg["loss"][name] for name, v in record["weighted_norms"].items()
         }
         stages.append(record)
+        record["prefix_mean_gradient"] = total_gradient.double().norm().item() / (i + 1)
+        record["finite_components"] = {k: v.numel() for k, v in vectors.items()}
+        record["nonfinite_components"] = 0  # geometry fails closed on any nonfinite dot product
         del loss, terms, trace, vectors
         if progress:
             progress(record)

@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+
 import torch
 
 from mstg.attribution import diagnose, sequence
@@ -12,7 +13,7 @@ from mstg.data import digest
 from mstg.features import Features
 from mstg.models import Discriminator
 from mstg.resources import verify
-from mstg.runtime import environment
+from mstg.runtime import environment, memory
 from scripts.recursive_gradients import MODES, matched
 
 
@@ -34,12 +35,14 @@ def run(args):
     features = Features(cfg, ["identity", "pose"]).to(args.device)
     shared = {}
     for mode in MODES:
+        if args.device == "cuda":
+            torch.cuda.reset_peak_memory_stats()
         cfg["model"]["mode"] = mode
         net = matched(cfg, mode, shared)
         # Reuse activations on CPU for the twenty separate backward passes.
         net.recompute = args.device == "cuda"
 
-        def progress(record):
+        def progress(record, mode=mode):
             print(mode, record["stage"], record["weighted_norms"], record["combined"], flush=True)
             with (args.out / "progress.jsonl").open("a") as fp:
                 fp.write(json.dumps(dict(record, mode=mode), allow_nan=False) + "\n")
@@ -54,6 +57,7 @@ def run(args):
             loss=cfg["loss"],
             epsilon=cfg["epsilon"],
             recompute=net.recompute,
+            **memory(args.device),
         )
         (args.out / f"{mode}.json").write_text(json.dumps(result, indent=2, allow_nan=False))
         del net

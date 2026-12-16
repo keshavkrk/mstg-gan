@@ -35,9 +35,15 @@ def check(cfg, full=False, env_only=False):
     x = torch.randn(1, 4, 12, 12, device=device, requires_grad=True)
     gate = FGDB(4, 4).to(device)
     with torch.autocast(device, enabled=cfg["amp"]):
-        gate(x, x).square().mean().backward()
-    if not torch.isfinite(gate.offset.weight.grad).all() or gate.offset.weight.grad.norm() == 0:
-        raise RuntimeError("DCN backward failed. Reinstall the matched torch pair.")
+        out = gate(x, x)
+    with torch.no_grad():
+        normal = torch.nn.functional.conv2d(x, gate.dcn.weight, gate.dcn.bias, padding=1)
+        torch.testing.assert_close(out, x + gate.gate(x).sigmoid() * normal, rtol=1e-4, atol=1e-5)
+    out.square().mean().backward()
+    for layer in (gate.offset, gate.gate, gate.dcn):
+        g = layer.weight.grad
+        if g is None or not torch.isfinite(g).all() or g.norm() == 0:
+            raise RuntimeError("DCN backward failed. Reinstall the matched torch pair.")
     if cfg["smoke"] or env_only:
         return {}
     hashes = verify(Path(cfg["weights"]))
@@ -115,6 +121,7 @@ def main():
         cfg["device"] != "cuda"
         or not torch.cuda.is_available()
         or "RTX A4000" not in torch.cuda.get_device_name()
+        or torch.cuda.get_device_properties(0).total_memory < 14 * 2**30
     ):
         parser.error("Expected CUDA on an RTX A4000")
     if cmd == "pilot":
@@ -161,9 +168,14 @@ def main():
     if cmd == "weights":
         return install(Path(cfg["weights"]))
     if cmd in ("env", "check"):
-        print(check(cfg, cmd == "check", cmd == "env"))
+        hashes = check(cfg, cmd == "check", cmd == "env")
+        print(hashes)
         out.mkdir(parents=True, exist_ok=True)
-        (out / f"{cmd}.json").write_text(json.dumps(environment(device), indent=2))
+        (out / f"{cmd}.json").write_text(
+            json.dumps(
+                dict(environment(device), weights=hashes, amp=cfg["amp"], dcn="pass"), indent=2
+            )
+        )
         print("DCN forward and backward OK")
         return
     if cmd in ("infer", "demo"):

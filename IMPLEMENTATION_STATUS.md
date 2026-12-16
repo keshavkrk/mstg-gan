@@ -1,5 +1,7 @@
 # Implementation status
 
+**Integration 3.** Added `mstg/pilot.py`, extended `mstg/attribution.py` and `scripts/pose_attribution.py`, and tested deterministic continuation, failures, skips and isolation in `tests/test_{pilot,attribution}.py` (9 passed). A one-window QCO CPU integration pilot with real weights completed G and D, two panels and 189/189 nonzero gradient tensors at width 4. No GPU run. Added DCN and environment reporting in `mstg/__main__.py` and restricted `operator.ps1`. Next cross-check the workload and GPU command sequence.
+
 **Integration 2.** Added explicit profiles and approved portable crop verification in `configs/available472.yaml`, `mstg/{__main__,profiles,data,crops}.py` and `tests/test_profiles.py`. Hardened production checkpoint compatibility and split evaluation from training in `mstg/{inference,evaluation,training,runtime}.py`. Benchmarks retain separate measured-attempt reports. The profile, crop, pipeline and FSTMM integration suite passed 13 tests on CPU. No new data approved. Next verify bounded execution, resume and workload accounting.
 
 **Integration 1.** Retained Eq. 5 and existing dilation settings. Added per-layer tracing in `mstg/losses.py`, common-set attribution in `mstg/attribution.py` and `scripts/pose_attribution.py`, joint landmark coverage and numerical/isolation checks in `tests/test_attribution.py`. The focused CPU suite passed 16 tests. Production attribution is in progress. Next implement approved dataset portability and pilot limits.
